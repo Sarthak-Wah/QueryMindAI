@@ -1,213 +1,271 @@
-#Step1: Extract Schema
-from sqlalchemy import create_engine, inspect
-import json
-import re
-import sqlite3
+# #Step3: Build Streamlit frontend
+# import streamlit as st
+# from main import get_data_from_database
+# st.set_page_config(
+#     page_title="AI Data Analyst 2.0",
+#     page_icon="🤖",
+#     layout="centered"
+# )
+
+# st.title("🤖 AI Data Analyst 2.0")
+# st.markdown("Ask questions about your data in natural language.")
+
+# user_query = st.text_area("💬 Enter your question:", placeholder="e.g., Total products sold in 2025")
+
+# if st.button("Analyze"):
+#     if user_query.strip() == "":
+#         st.warning("Please enter a question to analyze.")
+#     else:
+#         with st.spinner("Analyzing your query..."):
+#             database_response = get_data_from_database(user_query)
+#             fixed_answer = f"🔍 Here's the analysis for your query:\n\n**{database_response}**"
+
+
+#         sql_query, database_response = get_data_from_database(user_query)
+
+#         st.success("Analysis complete!")
+#         st.subheader("Generated SQL")
+#         st.code(sql_query, language="sql")
+
+#         st.subheader("Query Output")
+#         st.write(database_response)
+
+
+#         # st.success("Analysis complete!")
+#         # st.markdown(fixed_answer)
+
+# st.markdown("""
+#     <style>
+#     textarea {
+#         font-size: 16px !important;
+#     }
+#     </style>
+# """, unsafe_allow_html=True)
+
+
+
+# Step 3: Professional Streamlit Frontend
+
+import streamlit as st
 import pandas as pd
+from main import get_data_from_database
 
-db_url = "sqlite:///amazon.db"
+# Page configuration
+st.set_page_config(
+    page_title="AI Data Analyst",
+    page_icon="🤖",
+    layout="wide"
+)
 
-def extract_schema(db_url):
-    engine = create_engine(db_url)
-    inspector = inspect(engine)
-    schema = {}
+# Custom CSS
+st.markdown("""
+<style>
+    .main {
+        background-color: #f8fafc;
+    }
 
-    for table_name in inspector.get_table_names():
-        columns = inspector.get_columns(table_name)
-        schema[table_name] = [col['name'] for col in columns]
-    return json.dumps(schema)
+    .block-container {
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+    }
+
+    .main-title {
+        font-size: 36px;
+        font-weight: 700;
+        color: #2563eb;
+        margin-bottom: 5px;
+    }
+
+    .subtitle {
+        color: #64748b;
+        font-size: 16px;
+        margin-bottom: 25px;
+    }
+
+    .result-card {
+        background-color: white;
+        padding: 20px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        margin-bottom: 15px;
+    }
+
+    div.stButton > button {
+        width: 100%;
+        border-radius: 8px;
+        height: 45px;
+        font-weight: 600;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 
-#Step2: Text to SQL (DeepSeek with Ollama)
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_ollama import OllamaLLM
+# Header
+st.markdown(
+    '<div class="main-title">🤖 AI Data Analyst</div>',
+    unsafe_allow_html=True
+)
+
+st.markdown(
+    '<div class="subtitle">'
+    'Transform natural language into SQL queries and actionable insights.'
+    '</div>',
+    unsafe_allow_html=True
+)
+
+st.divider()
 
 
+# Query input
+st.subheader("Ask Your Data")
 
-def text_to_sql(schema, user_prompt):
+user_query = st.text_area(
+    "Enter your question",
+    placeholder="Example: What are the total sales in 2026?",
+    height=100
+)
 
-    SYSTEM_PROMPT = """
-    You are an expert SQL generator.
+analyze_button = st.button("🔍 Analyze Data", type="primary")
 
-    Your task is to convert natural language questions into
-    valid SQL queries.
-    
-    Given a database schema and a user prompt, generate a valid SQL query that answers the prompt. 
-    Only use the tables and columns provided in the schema. ALWAYS ensure the SQL syntax is correct and avoid using any unsupported features. 
-    Output only the SQL as your response will be directly used to query data from the database. No preamble please. Do not use <think> tags.
 
-    Return ONLY executable SQL
-    
-    STRICT RULES:
+# Execute query
+if analyze_button:
 
-    1. The database engine is SQLite3.
-    2. The provided schema is the ONLY source of truth.
-    3. Use ONLY tables present in the provided schema.
-    4. Use ONLY columns present in the provided schema.
-    5. Never assume a table or column exists.
-    6. Determine JOIN conditions using the available schema.
-    7. Use SQLite3-compatible SQL syntax exclusively.
-    8. Do not use MySQL or PostgreSQL functions.
-    9. For date extraction, use SQLite strftime().
-    10. For current date, use date('now').
-    11. For current date and time, use datetime('now').
-    12. Use || for string concatenation.
-    13. Use SQLite-compatible aggregate functions.
-    14. Generate only SELECT or WITH queries.
-    15. Never generate INSERT, UPDATE, DELETE, DROP,
-        ALTER, CREATE, or other modification statements.
-    16. Return ONLY the SQL query.
-    17. Do not include explanations or Markdown code blocks.
-    18. If the question cannot be answered using the schema,
-        return: SELECT 'Cannot answer using the available schema'
-    19. Use only tables and columns provided in the schema.
-    20. Generate SQLite-compatible SQL only.
-    21. Generate only SELECT or WITH queries.
-    22. Never generate INSERT, UPDATE, DELETE, DROP, ALTER, or CREATE.
-    23. Use correct JOIN conditions based on the schema.
-    24. Use SQLite date functions such as strftime().
-    25. Do not include explanations, descriptions, comments, or reasoning.
-    26. Do not include Markdown code fences.
-    27. Do not add text before or after the SQL query.
-    28. Your entire response must contain only executable SQL.
-    
-    Always validate table names, column names, functions,
-    and SQL syntax against SQLite3.
+    if not user_query.strip():
+        st.warning("Please enter a question to analyze.")
 
-    DATE AND AGGREGATION RULES:
+    else:
 
-    1. When a question asks for sales during a period,
-    filter using the order date column, if available.
-    2. Do not use customer join_date to calculate sales by year.
-    3. For 2026, use:
-    order_date >= '2026-01-01'
-    AND order_date < '2027-01-01'
-    4. Always ensure date range conditions are in chronological order.
-    5. For SUM(), use COALESCE(SUM(column), 0) when appropriate.
-    6. Do not add unnecessary JOIN operations.
-    7. Use only date columns actually present in the schema.
+        try:
+            with st.spinner("🤖 Understanding your question and querying the database..."):
 
-    Return ONLY the SQL query. Remove additional text from before and after the query.
-    
+                # Call backend only ONCE
+                sql_query, database_response = get_data_from_database(
+                    user_query
+                )
+
+            st.success("Analysis completed successfully!")
+
+            st.divider()
+
+            # Display generated SQL
+            st.subheader("📝 Generated SQL Query")
+
+            with st.expander("View SQL Query", expanded=True):
+                st.code(sql_query, language="sql")
+
+            # Display query results
+            st.subheader("📊 Query Results")
+
+            # if isinstance(database_response, str):
+
+            #     st.error(database_response)
+
+            # elif not database_response:
+
+            #     st.info("No records found for your query.")
+
+            # else:
+
+            #     # Handle pandas DataFrame
+            #     if isinstance(database_response, pd.DataFrame):
+            #         df = database_response
+
+            #     else:
+            #         # Support tuple/list results returned by backend
+            #         df = pd.DataFrame(database_response)
+
+            #     # Single numeric result -> KPI
+            #     if (
+            #         df.shape == (1, 1)
+            #         and pd.api.types.is_numeric_dtype(df.iloc[:, 0])
+            #     ):
+            #         value = df.iloc[0, 0]
+
+            #         st.metric(
+            #             label=df.columns[0].replace("_", " ").title(),
+            #             value=f"{value:,.2f}"
+            #         )
+
+            #     else:
+            #         st.dataframe(
+            #             df,
+            #             use_container_width=True,
+            #             hide_index=True
+            #         )
+
+            #         st.caption(
+            #             f"Returned {len(df)} records."
+            #         )
+
+            #     # Download results
+            #     csv_data = df.to_csv(index=False).encode("utf-8")
+
+            #     st.download_button(
+            #         label="⬇️ Download Results as CSV",
+            #         data=csv_data,
+            #         file_name="analysis_results.csv",
+            #         mime="text/csv"
+            #     )
+
+
+            if isinstance(database_response, str):
+
+                st.error(database_response)
+
+            elif database_response.empty:
+
+                st.info("No records found for your query.")
+
+            else:
+
+                df = database_response
+
+                # Single numeric result -> KPI
+                if (
+                    df.shape == (1, 1)
+                    and pd.api.types.is_numeric_dtype(df.iloc[:, 0])
+                ):
+                    value = df.iloc[0, 0]
+
+                    st.metric(
+                        label=df.columns[0].replace("_", " ").title(),
+                        value=f"{value:,.2f}"
+                    )
+
+                else:
+                    st.dataframe(
+                        df,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                    st.caption(f"Returned {len(df)} records.")
+
+                # Download results
+                csv_data = df.to_csv(index=False).encode("utf-8")
+
+                st.download_button(
+                    label="⬇️ Download Results as CSV",
+                    data=csv_data,
+                    file_name="analysis_results.csv",
+                    mime="text/csv"
+                )
+
+
+        except Exception as e:
+            st.error("Unable to complete the analysis.")
+            st.exception(e)
+
+
+# Footer
+st.divider()
+
+st.markdown(
     """
-
-    prompt_template = ChatPromptTemplate.from_messages([
-        ("system", SYSTEM_PROMPT),
-        ("user", """
-        DATABASE SCHEMA:
-        {schema}
-
-        USER QUESTION:
-        {user_prompt}
-
-        Generate the SQLite3 query:
-        """)
-    ])
-
-    model = OllamaLLM(
-        #model="deepseek-coder:1.3b",
-        model="qwen3:1.7b",
-        temperature=0
-    )
-
-    chain = prompt_template | model
-
-    raw_response = chain.invoke({
-        "schema": schema,
-        "user_prompt": user_prompt
-    })
-
-    cleaned_response = re.sub(
-        r"<think>.*?</think>",
-        "",
-        raw_response,
-        flags=re.DOTALL
-    )
-
-    cleaned_response = re.sub(
-        r"```(?:sql)?|```",
-        "",
-        cleaned_response,
-        flags=re.IGNORECASE
-    ).strip()
-
-    return cleaned_response
-
-
-
-# def text_to_sql(schema, prompt):
-#     SYSTEM_PROMPT = """
-#     You are an expert SQL generator. Given a database schema and a user prompt, generate a valid SQL query that answers the prompt. 
-#     Only use the tables and columns provided in the schema. ALWAYS ensure the SQL syntax is correct and avoid using any unsupported features. 
-#     Output only the SQL as your response will be directly used to query data from the database. No preamble please. Do not use <think> tags.
-#     """
-
-#     prompt_template = ChatPromptTemplate.from_messages([
-#         ("system", SYSTEM_PROMPT),
-#         ("user", "Schema:\n{schema}\n\nQuestion: {user_prompt}\n\nSQL Query:")
-#     ])
-
-#     #model = OllamaLLM(model="deepseek-r1:8b", temperature=0) #Use any other model if you want
-#     model = OllamaLLM(model="deepseek-coder:1.3b", temperature=0) #Use any other model if you want
-
-#     chain = prompt_template | model
-
-#     raw_response = chain.invoke({"schema": schema, "user_prompt": prompt})
-#     cleaned_response = re.sub(r"<think>.*?</think>", "", raw_response, flags=re.DOTALL)
-#     return cleaned_response.strip()
-
-
-
-# def get_data_from_database(prompt):
-#     schema = extract_schema(db_url)
-#     sql_query = text_to_sql(schema, prompt)
-#     conn = sqlite3.connect("amazon.db")
-#     cursor = conn.cursor()
-#     res = cursor.execute(sql_query)
-#     results = res.fetchall()
-#     conn.close()
-    
-#     print("USER QUESTION:", prompt)
-#     print("GENERATED SQL:", sql_query)
-#     print("QUERY RESULTS:", results)
-    
-#     return results
-
-
-
-def get_data_from_database(prompt):
-    schema = extract_schema(db_url)
-    sql_query = text_to_sql(schema, prompt)
-    conn = sqlite3.connect("amazon.db")
-
-    try:
-        conn.execute("PRAGMA query_only = ON")
-
-        # Validate generated SQL
-        conn.execute("EXPLAIN QUERY PLAN " + sql_query)
-
-        cursor = conn.cursor()
-        cursor.execute(sql_query)
-
-        # Extract column names
-        columns = [description[0] for description in cursor.description]
-
-        # Fetch query results
-        results = cursor.fetchall()
-
-        # Convert results into DataFrame
-        results_df = pd.DataFrame(results, columns=columns)
-
-        print("USER QUESTION:", prompt)
-        print("GENERATED SQL:", sql_query)
-        print("QUERY RESULTS:", results)
-
-        # Always return exactly two values
-        return sql_query, results_df
-
-    except Exception as e:
-        print("SQL EXECUTION ERROR:", e)
-        return sql_query, f"SQL Error: {str(e)}"
-
-    finally:
-        conn.close()
+    <div style="text-align:center; color:#94a3b8; font-size:13px;">
+        AI Data Analyst | Powered by LangChain, Ollama & SQLite
+    </div>
+    """,
+    unsafe_allow_html=True
+)

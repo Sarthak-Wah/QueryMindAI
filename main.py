@@ -1,271 +1,42 @@
-# #Step3: Build Streamlit frontend
-# import streamlit as st
-# from main import get_data_from_database
-# st.set_page_config(
-#     page_title="AI Data Analyst 2.0",
-#     page_icon="🤖",
-#     layout="centered"
-# )
-
-# st.title("🤖 AI Data Analyst 2.0")
-# st.markdown("Ask questions about your data in natural language.")
-
-# user_query = st.text_area("💬 Enter your question:", placeholder="e.g., Total products sold in 2025")
-
-# if st.button("Analyze"):
-#     if user_query.strip() == "":
-#         st.warning("Please enter a question to analyze.")
-#     else:
-#         with st.spinner("Analyzing your query..."):
-#             database_response = get_data_from_database(user_query)
-#             fixed_answer = f"🔍 Here's the analysis for your query:\n\n**{database_response}**"
-
-
-#         sql_query, database_response = get_data_from_database(user_query)
-
-#         st.success("Analysis complete!")
-#         st.subheader("Generated SQL")
-#         st.code(sql_query, language="sql")
-
-#         st.subheader("Query Output")
-#         st.write(database_response)
-
-
-#         # st.success("Analysis complete!")
-#         # st.markdown(fixed_answer)
-
-# st.markdown("""
-#     <style>
-#     textarea {
-#         font-size: 16px !important;
-#     }
-#     </style>
-# """, unsafe_allow_html=True)
-
-
-
-# Step 3: Professional Streamlit Frontend
-
 import streamlit as st
-import pandas as pd
-from main import get_data_from_database
 
-# Page configuration
+from src.query_service import QueryService
+
+
 st.set_page_config(
-    page_title="AI Data Analyst",
-    page_icon="🤖",
+    page_title="QueryMindAI",
     layout="wide"
 )
 
-# Custom CSS
-st.markdown("""
-<style>
-    .main {
-        background-color: #f8fafc;
-    }
-
-    .block-container {
-        padding-top: 2rem;
-        padding-bottom: 2rem;
-    }
-
-    .main-title {
-        font-size: 36px;
-        font-weight: 700;
-        color: #2563eb;
-        margin-bottom: 5px;
-    }
-
-    .subtitle {
-        color: #64748b;
-        font-size: 16px;
-        margin-bottom: 25px;
-    }
-
-    .result-card {
-        background-color: white;
-        padding: 20px;
-        border-radius: 12px;
-        border: 1px solid #e2e8f0;
-        margin-bottom: 15px;
-    }
-
-    div.stButton > button {
-        width: 100%;
-        border-radius: 8px;
-        height: 45px;
-        font-weight: 600;
-    }
-</style>
-""", unsafe_allow_html=True)
+st.title("QueryMindAI")
+st.write("Ask questions about your database in natural language.")
 
 
-# Header
-st.markdown(
-    '<div class="main-title">🤖 AI Data Analyst</div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="subtitle">'
-    'Transform natural language into SQL queries and actionable insights.'
-    '</div>',
-    unsafe_allow_html=True
-)
-
-st.divider()
+@st.cache_resource
+def get_query_service():
+    return QueryService()
 
 
-# Query input
-st.subheader("Ask Your Data")
+service = get_query_service()
 
-user_query = st.text_area(
+question = st.text_area(
     "Enter your question",
-    placeholder="Example: What are the total sales in 2026?",
-    height=100
+    placeholder="Show the first 5 products"
 )
 
-analyze_button = st.button("🔍 Analyze Data", type="primary")
-
-
-# Execute query
-if analyze_button:
-
-    if not user_query.strip():
-        st.warning("Please enter a question to analyze.")
-
+if st.button("Generate Query"):
+    if not question.strip():
+        st.warning("Please enter a question.")
     else:
-
         try:
-            with st.spinner("🤖 Understanding your question and querying the database..."):
+            with st.spinner("Generating and executing query..."):
+                sql, results = service.process_question(question)
 
-                # Call backend only ONCE
-                sql_query, database_response = get_data_from_database(
-                    user_query
-                )
+            st.subheader("Generated SQL")
+            st.code(sql, language="sql")
 
-            st.success("Analysis completed successfully!")
+            st.subheader("Query Results")
+            st.dataframe(results, use_container_width=True)
 
-            st.divider()
-
-            # Display generated SQL
-            st.subheader("📝 Generated SQL Query")
-
-            with st.expander("View SQL Query", expanded=True):
-                st.code(sql_query, language="sql")
-
-            # Display query results
-            st.subheader("📊 Query Results")
-
-            # if isinstance(database_response, str):
-
-            #     st.error(database_response)
-
-            # elif not database_response:
-
-            #     st.info("No records found for your query.")
-
-            # else:
-
-            #     # Handle pandas DataFrame
-            #     if isinstance(database_response, pd.DataFrame):
-            #         df = database_response
-
-            #     else:
-            #         # Support tuple/list results returned by backend
-            #         df = pd.DataFrame(database_response)
-
-            #     # Single numeric result -> KPI
-            #     if (
-            #         df.shape == (1, 1)
-            #         and pd.api.types.is_numeric_dtype(df.iloc[:, 0])
-            #     ):
-            #         value = df.iloc[0, 0]
-
-            #         st.metric(
-            #             label=df.columns[0].replace("_", " ").title(),
-            #             value=f"{value:,.2f}"
-            #         )
-
-            #     else:
-            #         st.dataframe(
-            #             df,
-            #             use_container_width=True,
-            #             hide_index=True
-            #         )
-
-            #         st.caption(
-            #             f"Returned {len(df)} records."
-            #         )
-
-            #     # Download results
-            #     csv_data = df.to_csv(index=False).encode("utf-8")
-
-            #     st.download_button(
-            #         label="⬇️ Download Results as CSV",
-            #         data=csv_data,
-            #         file_name="analysis_results.csv",
-            #         mime="text/csv"
-            #     )
-
-
-            if isinstance(database_response, str):
-
-                st.error(database_response)
-
-            elif database_response.empty:
-
-                st.info("No records found for your query.")
-
-            else:
-
-                df = database_response
-
-                # Single numeric result -> KPI
-                if (
-                    df.shape == (1, 1)
-                    and pd.api.types.is_numeric_dtype(df.iloc[:, 0])
-                ):
-                    value = df.iloc[0, 0]
-
-                    st.metric(
-                        label=df.columns[0].replace("_", " ").title(),
-                        value=f"{value:,.2f}"
-                    )
-
-                else:
-                    st.dataframe(
-                        df,
-                        use_container_width=True,
-                        hide_index=True
-                    )
-
-                    st.caption(f"Returned {len(df)} records.")
-
-                # Download results
-                csv_data = df.to_csv(index=False).encode("utf-8")
-
-                st.download_button(
-                    label="⬇️ Download Results as CSV",
-                    data=csv_data,
-                    file_name="analysis_results.csv",
-                    mime="text/csv"
-                )
-
-
-        except Exception as e:
-            st.error("Unable to complete the analysis.")
-            st.exception(e)
-
-
-# Footer
-st.divider()
-
-st.markdown(
-    """
-    <div style="text-align:center; color:#94a3b8; font-size:13px;">
-        AI Data Analyst | Powered by LangChain, Ollama & SQLite
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+        except Exception as error:
+            st.error(f"Unable to process query: {error}")
